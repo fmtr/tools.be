@@ -14,7 +14,7 @@ TAPP_METADATA['tools']={
     'path': tasmota.wd,
     'import': false,
     'channel_id': nil,
-    'version': '1.0.0-alpha.4',
+    'version': '1.0.0-alpha.5',
 }
 
 if TAPP_METADATA['tools']['import']
