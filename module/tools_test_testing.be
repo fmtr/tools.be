@@ -66,50 +66,62 @@ def tools_test_testing_with_stub_restores_on_return_and_error()
     assert(testing.assert_equal(target.transform(7), 14, "original member restored after callback error"))
 end
 
-def tools_test_testing_runner_records_success_and_failure()
-    var runner = testing.Runner("unused", 5, nil)
-    var success = {"suite": "sample-suite", "name": "sample-success", "function": /->true}
-    var failure = {"suite": "sample-suite", "name": "sample-failure", "function": /->assert(false, "runner sample")}
+def tools_test_testing_modules_filters_flat_filenames()
+    var all_modules = testing.Runner("sample", nil, "all")
+    var selected_modules = testing.Runner("sample", ["sample_test_alpha"], "selected")
 
-    assert(testing.assert_true(runner._run_case(success), "successful case result"))
-    assert(testing.assert_equal(runner.progress["completed"], 1, "first completed case count"))
-    assert(testing.assert_equal(runner.progress["last_test"], "sample-suite.sample-success", "first completed test"))
-    assert(testing.assert_true(runner.progress["last_test_passed"], "first test result"))
-    assert(testing.assert_false(runner._run_case(failure), "failed case result"))
-    assert(testing.assert_equal(runner.passed, 1, "successful case count"))
-    assert(testing.assert_equal(runner.failed, 1, "failed case count"))
-    assert(testing.assert_equal(size(runner.failures), 1, "recorded failure count"))
-    assert(testing.assert_equal(runner.failures[0]["name"], "sample-suite.sample-failure", "recorded failed case"))
-    assert(testing.assert_equal(runner.progress["completed"], 2, "completed case count"))
-    assert(testing.assert_equal(runner.progress["last_test"], "sample-suite.sample-failure", "last completed test"))
-    assert(testing.assert_false(runner.progress["last_test_passed"], "last test result"))
-    assert(testing.assert_true(runner.progress["updated_at_ms"] != nil, "last progress update timestamp"))
+    assert(testing.assert_equal(all_modules._selected_module("sample_test_alpha.be"), "sample_test_alpha", "matching flat test filename"))
+    assert(testing.assert_equal(all_modules._selected_module("other_test_alpha.be"), nil, "different prefix is excluded"))
+    assert(testing.assert_equal(all_modules._selected_module("sample_test_alpha.txt"), nil, "non-Berry file is excluded"))
+    assert(testing.assert_equal(selected_modules._selected_module("sample_test_alpha.be"), "sample_test_alpha", "selected module is included"))
+    assert(testing.assert_equal(selected_modules._selected_module("sample_test_beta.be"), nil, "unselected module is excluded"))
 end
 
-def tools_test_testing_focus_selects_exact_module_stems()
-    var all_modules = testing.Runner("tools", 5, nil)
-    var focused_modules = testing.Runner("tools", 5, ["tools_test_converter"])
-    assert(all_modules._is_selected("tools_test_converter"))
-    assert(focused_modules._is_selected("tools_test_converter"))
-    assert(testing.assert_false(focused_modules._is_selected("tools_test_iterator"), "unfocused module"))
+def tools_test_testing_snapshot_contains_selected_modules_and_empty_results()
+    var runner = testing.Runner("sample", nil, "snapshot")
+    runner.remaining = ["sample_test_alpha.be", "sample_test_beta.be"]
+    var snapshot = runner._snapshot()
+
+    assert(testing.assert_equal(snapshot["run_id"], "snapshot", "snapshot run identifier"))
+    assert(testing.assert_equal(snapshot["prefix"], "sample", "snapshot prefix"))
+    assert(testing.assert_equal(size(snapshot["remaining"]), 2, "initial module queue"))
+    assert(testing.assert_equal(size(snapshot["results"]), 0, "initial results map is empty"))
 end
 
-def tools_test_testing_runner_defaults_empty_base_dir_to_root()
-    var missing_dir_runner = testing.Runner("unused", 5, nil)
-    var empty_dir_runner = testing.Runner("unused", 5, nil, "")
+def tools_test_testing_replaces_checkpoint_snapshot()
+    import json
 
-    assert(testing.assert_equal(missing_dir_runner.base_dir, "/", "default test directory"))
-    assert(testing.assert_equal(empty_dir_runner.base_dir, "/", "empty test directory"))
-    assert(testing.assert_equal(missing_dir_runner._test_file_path("tools_test_sample.be"), "tools_test_sample.be", "root test path"))
-end
+    var runner = testing.Runner("sample", nil, "checkpoint")
+    if path.exists(runner.log_path)
+        tasmota.cmd("UfsDelete testing_sample_checkpoint.json")
+    end
 
-def tools_test_testing_runner_uses_archive_base_dir()
-    var archive_dir = "sample-tests.tapp#"
-    var runner = testing.Runner("unused", 5, nil, archive_dir)
-    var listdir_spy = testing.Spy()
-    listdir_spy.stub("listdir", [])
+    runner.remaining = ["sample_test_first.be", "sample_test_second.be"]
+    runner._write_snapshot()
 
-    assert(testing.assert_raises("assert_failed", /->testing.with_stub(path, "listdir", listdir_spy.callback("listdir"), /->runner._load_tests())))
-    assert(listdir_spy.assert_called("listdir", [archive_dir], 1))
-    assert(testing.assert_equal(runner._test_file_path("tools_test_sample.be"), archive_dir .. "tools_test_sample.be", "archive test path"))
+    runner.remaining = ["sample_test_second.be"]
+    runner.results["sample_test_first.be"] = {
+        "passed": 2,
+        "failed": 1,
+        "duration_ms": 12,
+        "heap_free_before_bytes": 88000,
+        "heap_free_after_bytes": 86000,
+        "failures": [
+            {"name": "sample_test_first_rejects_bad_value", "error": "assert_failed", "message": "expected rejection"},
+        ],
+    }
+    runner._write_snapshot()
+    assert(testing.assert_false(path.exists(runner.log_path .. ".tmp"), "temporary snapshot was renamed"))
+
+    var file = open(runner.log_path, "r")
+    var latest_size = file.size()
+    file.close()
+    var expected_size = size(json.dump(runner._snapshot())) + 1
+    assert(testing.assert_equal(latest_size, expected_size, "checkpoint file stores only current state"))
+
+    var latest = runner._read_snapshot()
+    assert(testing.assert_equal(latest["remaining"][0], "sample_test_second.be", "snapshot holds the next module"))
+    assert(testing.assert_equal(latest["results"]["sample_test_first.be"]["passed"], 2, "snapshot carries merged results"))
+    assert(testing.assert_equal(latest["results"]["sample_test_first.be"]["failures"][0]["message"], "expected rejection", "snapshot retains failure detail"))
+    tasmota.cmd("UfsDelete testing_sample_checkpoint.json")
 end

@@ -11,5 +11,6 @@ Use the package from Berry scripts running on a Tasmota device. The repository's
 
 ## Documentation
 
-- [Quick start](docs/quick-start.md)
-- [Testing](docs/testing.md)
+- [Documentation site](https://fmtr.link/be/tools/doc)
+- [Quick start](https://fmtr.github.io/tools.be/quick-start/)
+- [Testing](https://fmtr.github.io/tools.be/testing/)

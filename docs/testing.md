@@ -1,52 +1,59 @@
-# Running Berry tests
+# Testing
 
-The test runner and package self-tests are in `module/`. Tests are Berry files named `<prefix>_test_<module>.be`; test functions in each file begin with that filename stem and an underscore.
+The test runner and package self-tests are in `module/`. Test files are flat UFS files named `<prefix>_test_<module>.be`; test functions begin with that file's stem and an underscore.
 
-## Start a run
+## Console command
 
-From a Tasmota Berry console, import `tools` and start the asynchronous full suite:
+The package registers a raw Tasmota console command named `tools` during startup. Registration does not import the `tools` package; the `test` subcommand imports it when invoked.
+
+Start the full suite:
+
+```console
+tools test
+```
+
+Run selected modules by giving their exact flat filename stems (without `.be`) as a comma-separated list:
+
+```console
+tools test --modules tools_test_converter,tools_test_testing
+```
+
+The command returns the run ID. Resume that run after a Berry VM restart with:
+
+```console
+tools test <run_id>
+```
+
+The runner uses this same command to continue between modules. The chosen module list is stored in the run snapshot, so resume does not need it again.
+
+## Berry API
+
+From Berry code, call the runner class method directly:
 
 ```berry
 import tools
-var runner = tools.testing.run("tools", 5, nil)
+var run_id = tools.testing.Runner.run("tools", ["tools_test_converter", "tools_test_testing"], nil)
 ```
 
-The arguments are the filename prefix, delay between tests in milliseconds, optional focus list, and optional base directory. `nil` or an empty string for the base directory means `/`. To run selected test modules, pass their exact filename stems (without `.be`):
+`Runner.run(prefix, modules, run_id)` matches files named `<prefix>_test_*.be`. `modules` is `nil` to select every match or a list of exact filename stems. Pass `nil` for `run_id` to generate a UUID; `Runner.run()` returns it.
 
-```berry
-var runner = tools.testing.run("tools", 5, ["tools_test_converter", "tools_test_testing"])
+The runner gathers the selected flat filenames and writes the initial snapshot before starting any tests. It then runs one module per Berry VM and queues `BrRestart` itself between modules.
+
+## Run state file
+
+Each run writes a single JSON file at `/testing_<prefix>_<run_id>.json`. It contains one complete state snapshot with the fields `run_id`, `prefix`, `remaining`, and `results`. For each update, the runner writes a temporary file and renames it over the snapshot, so a short write cannot truncate the previous checkpoint. The initial snapshot has all selected modules in `remaining` and an empty `results` map:
+
+```json
+{"run_id":"demo","prefix":"tools","remaining":["tools_test_alpha.be","tools_test_beta.be"],"results":{}}
 ```
 
-To scan tests in the root of a TAPP archive, pass its archive prefix as the fourth argument. Do not add a slash after `#`:
+After a module finishes, its filename is removed from `remaining` and its result is added to `results`:
 
-```berry
-var runner = tools.testing.run("tools", 5, nil, "/foo.tapp#")
+```json
+{"run_id":"demo","prefix":"tools","remaining":["tools_test_beta.be"],"results":{"tools_test_alpha.be":{"passed":2,"failed":1,"duration_ms":41,"heap_free_before_bytes":88000,"heap_free_after_bytes":86000,"failures":[{"name":"tools_test_alpha_rejects_bad_value","error":"assert_failed","message":"expected rejection"}]}}}
 ```
 
-TAPP archive discovery uses `path.listdir()` support for TAPP files, available in Tasmota 15.2.0.3 and later.
-
-## Poll progress
-
-`run()` returns before tests finish. Read `runner.progress` to check status without fetching the full report after every test:
-
-```berry
-print(runner.progress)
-```
-
-The map has `completed`, `total`, `last_test`, `last_test_passed`, `updated_at_ms`, and `finished`. For example:
-
-```berry
-{
-    "completed": 7,
-    "total": 64,
-    "last_test": "example_test_parser.example_test_parser_accepts_valid_record",
-    "last_test_passed": true,
-    "updated_at_ms": 183420,
-    "finished": false
-}
-```
-
-`updated_at_ms` is based on Tasmota's uptime `millis()`, not wall-clock time. It changes after each test completes and when the final report is ready. Once `runner.progress["finished"]` is true (equivalently, `runner.finished`), read `runner.result` for the full report.
+Each module result stores pass/fail counts, duration, heap before/after, and failure details; successful case names remain in serial output to keep snapshots compact. An empty `remaining` list means the run is complete. The runner prints the aggregate report and leaves the final snapshot in the file. After each intentional Berry VM restart, it reads the JSON snapshot to continue. Device-reset recovery is not part of this runner.
 
 ## Parameterized cases
 
@@ -79,16 +86,4 @@ assert(spy.assert_called("send", ["sample-payload"], 1))
 
 Use these helpers instead of manually changing module or global members in a test. Other helpers include `assert_true`, `assert_false`, `assert_equal`, `assert_near`, `assert_not_nil`, and `assert_raises`.
 
-## Results and memory
-
-When complete, `runner.result` contains overall `passed`, `failed`, and `total` counts; elapsed time; per-module `suites`; per-test `cases`; failure details; and memory statistics. Each case records its pass state and free heap before and after its callback. A failure entry contains the test `name`, Berry `error`, and `message`, for example:
-
-```berry
-{
-    "name": "example_test_parser.example_test_parser_rejects_bad_record",
-    "error": "assert_failed",
-    "message": "field count: expected 3, got 2"
-}
-```
-
-The memory map reports free ESP/Tasmota heap in bytes before loading, at test start, at the sampled low-water mark, before cleanup, and after cleanup/GC. Its low-water and end percentages are relative to free heap at test start—not percentages of total device RAM. Tasmota does not expose a reliable total-heap denominator through this Berry API.
+The package tests execute on a Tasmota Berry VM and may call live Tasmota APIs. Run them on a development device, not a production device.

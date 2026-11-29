@@ -3,6 +3,7 @@ import string
 import introspect
 import global
 import math
+import json
 import tools
 
 class Spy
@@ -149,291 +150,302 @@ def parameterize(base_name, cases, callback)
     return generated_names
 end
 
-# run(prefix, delay_ms, focus_modules, base_dir) discovers `${prefix}_test_*.be`;
-# test functions begin with the filename stem. Focus entries are exact stems
-# (without `.be`); nil selects every matching module. Empty base_dir selects `/`.
+var RUNNER_CASE_DELAY_MS = 1
+
 class Runner
     var prefix
-    var delay_ms
-    var focus_modules
-    var base_dir
+    var modules
+    var run_id
+    var log_path
+    var state
+    var remaining
+    var results
     var registry
-    var suites
-    var suite_order
-    var suite_modules
-    var test_cases
-    var next_index
-    var passed
-    var failed
-    var failures
     var current_timer
-    var started_at
-    var duration_ms
-    var heap_before_load_bytes
-    var heap_start_bytes
-    var heap_min_bytes
-    var heap_before_cleanup_bytes
-    var heap_end_bytes
-    var heap_min_case
-    var finished
-    var progress
-    var result
+    var current_module
+    var current_suite
+    var current_cases
+    var case_index
+    var module_started_at
+    var module_heap_before_bytes
+    var module_result
 
-    def init(prefix, delay_ms, focus_modules, base_dir)
+    static def _log_path(prefix, run_id)
+        return "/testing_" .. prefix .. "_" .. run_id .. ".json"
+    end
+
+    static def _new_run_id()
+        import uuid
+        return uuid.uuid4()
+    end
+
+    static def run(prefix, modules, run_id)
+        var runner = Runner(prefix, modules, run_id)
+        runner.start()
+        return runner.run_id
+    end
+
+    def init(prefix, modules, run_id)
         self.prefix = prefix
-        self.delay_ms = delay_ms
-        self.focus_modules = focus_modules
-        self.base_dir = (base_dir == nil || base_dir == "") ? "/" : base_dir
+        self.modules = modules
+        self.run_id = run_id == nil ? Runner._new_run_id() : run_id
+        self.log_path = Runner._log_path(prefix, self.run_id)
+        self.state = nil
+        self.remaining = []
+        self.results = {}
         self.registry = tools.callbacks.Registry()
-        self.suites = {}
-        self.suite_order = []
-        self.suite_modules = {}
-        self.test_cases = []
-        self.next_index = 0
-        self.passed = 0
-        self.failed = 0
-        self.failures = []
         self.current_timer = nil
-        self.started_at = nil
-        self.duration_ms = nil
-        self.heap_before_load_bytes = tasmota.get_free_heap()
-        self.heap_start_bytes = self.heap_before_load_bytes
-        self.heap_min_bytes = self.heap_start_bytes
-        self.heap_before_cleanup_bytes = nil
-        self.heap_end_bytes = nil
-        self.heap_min_case = "runner initialization"
-        self.finished = false
-        self.progress = {
-            "completed": 0,
-            "total": 0,
-            "last_test": nil,
-            "last_test_passed": nil,
-            "updated_at_ms": tasmota.millis(),
-            "finished": false,
+        self.current_module = nil
+        self.current_suite = nil
+        self.current_cases = []
+        self.case_index = 0
+        self.module_started_at = nil
+        self.module_heap_before_bytes = nil
+        self.module_result = nil
+    end
+
+    def _selected_module(filename)
+        if !string.startswith(filename, self.prefix .. "_test_") || !string.endswith(filename, ".be")
+            return nil
+        end
+        var module_name = string.split(filename, ".")[0]
+        if self.modules != nil && self.modules.find(module_name) == nil
+            return nil
+        end
+        return module_name
+    end
+
+    def _filter_modules(filenames)
+        var gathered = []
+        for filename: filenames
+            if self._selected_module(filename) != nil
+                gathered.push(filename)
+            end
+        end
+        return gathered
+    end
+
+    def _gather_modules()
+        return self._filter_modules(path.listdir("/"))
+    end
+
+    def _snapshot()
+        return {
+            "run_id": self.run_id,
+            "prefix": self.prefix,
+            "remaining": self.remaining,
+            "results": self.results,
         }
-        self.result = nil
     end
 
-    def _is_selected(suite_name)
-        if self.focus_modules == nil
-            return true
-        end
-        return self.focus_modules.find(suite_name) != nil
+    def _initialize_state()
+        self.remaining = self._gather_modules()
+        self.results = {}
+        self.state = self._snapshot()
+        return self.state
     end
 
-    def _test_file_path(filename)
-        if self.base_dir == "/"
-            return filename
+    def _write_snapshot()
+        self.state = self._snapshot()
+        var snapshot_json = json.dump(self.state) .. "\n"
+        var temp_path = self.log_path .. ".tmp"
+        var file = open(temp_path, "w")
+        try
+            file.write(snapshot_json)
+            file.flush()
+            file.close()
+        except .. as error, message
+            var written_bytes = file.size()
+            file.close()
+            var free_kb = tasmota.cmd("UfsFree").find("UfsFree")
+            path.remove(temp_path)
+            print(f"TESTING snapshot write failed bytes={size(snapshot_json)} written={written_bytes} free_kb={free_kb}: {error} {message}")
+            raise error, message
         end
-        if string.endswith(self.base_dir, "/") || string.endswith(self.base_dir, "#")
-            return self.base_dir .. filename
-        end
-        return self.base_dir .. "/" .. filename
+        path.rename(temp_path, self.log_path)
     end
 
-    def _load_tests()
-        self.suites = {}
-        self.suite_order = []
-        self.suite_modules = {}
-        self.test_cases = []
-        var filename_prefix = self.prefix .. "_test_"
-        for filename: path.listdir(self.base_dir)
-            if string.startswith(filename, filename_prefix) && string.endswith(filename, ".be")
-                var suite_name = string.split(filename, ".")[0]
-                if self._is_selected(suite_name)
-                    var function_prefix = suite_name .. "_"
-                    for name: introspect.members(nil)
-                        if string.startswith(name, function_prefix) && type(global.member(name)) == "function"
-                            global.setmember(name, nil)
-                        end
-                    end
-                    var test_path = self._test_file_path(filename)
-                    assert(load(test_path), f"Could not load {test_path}")
-                    var suite = module(suite_name)
-                    self.suite_modules[suite_name] = suite
-                    self.suites[suite_name] = {"total": 0, "passed": 0, "failed": 0}
-                    self.suite_order.push(suite_name)
-                    for name: introspect.members(nil)
-                        if string.startswith(name, function_prefix)
-                            var candidate = global.member(name)
-                            if type(candidate) == "function"
-                                introspect.set(suite, name, candidate)
-                                self.test_cases.push({"suite": suite_name, "name": name, "function": candidate})
-                                self.suites[suite_name]["total"] += 1
-                            end
-                        end
-                    end
+    def _read_snapshot()
+        var file = open(self.log_path, "r")
+        var snapshot = json.load(file.readline())
+        file.close()
+        assert(snapshot != nil, f"Could not decode state snapshot in {self.log_path}")
+        return snapshot
+    end
+
+    def _queue_next_module()
+        var command = "Backlog BrRestart; Delay 2; tools test " .. self.run_id
+        print(f"TESTING queued run={self.run_id} remaining={size(self.remaining)}")
+        tasmota.cmd(command)
+    end
+
+    def _load_module()
+        for name: introspect.members(nil)
+            if string.startswith(name, self.current_suite .. "_") && type(global.member(name)) == "function"
+                global.setmember(name, nil)
+            end
+        end
+
+        assert(load(self.current_module), f"Could not load {self.current_module}")
+        self.current_cases = []
+        for name: introspect.members(nil)
+            if string.startswith(name, self.current_suite .. "_")
+                var candidate = global.member(name)
+                if type(candidate) == "function"
+                    self.current_cases.push({"name": name, "function": candidate})
                 end
             end
         end
-        assert(size(self.test_cases) > 0, "No test functions discovered for the selected modules")
     end
 
-    def _start()
-        self.heap_before_load_bytes = tasmota.get_free_heap()
-        self._load_tests()
-        self.progress["total"] = size(self.test_cases)
-        self.progress["updated_at_ms"] = tasmota.millis()
-        self.heap_start_bytes = tasmota.get_free_heap()
-        self.heap_min_bytes = self.heap_start_bytes
-        self.heap_before_cleanup_bytes = nil
-        self.heap_end_bytes = nil
-        self.heap_min_case = "test start"
-        self.next_index = 0
-        self.passed = 0
-        self.failed = 0
-        self.failures = []
-        self.finished = false
-        self.started_at = tasmota.millis()
-        if self.focus_modules == nil
-            print(f"Starting {size(self.test_cases)} tests in {size(self.suite_order)} modules")
-        else
-            var focus_display = self.focus_modules.concat(", ")
-            print(f"Starting {size(self.test_cases)} focused tests in {size(self.suite_order)} modules: {focus_display}")
+    def _start_module()
+        self.current_module = self.remaining[0]
+        self.current_suite = string.split(self.current_module, ".")[0]
+        self.current_cases = []
+        self.case_index = 0
+        self.module_started_at = tasmota.millis()
+        self.module_heap_before_bytes = tasmota.get_free_heap()
+        self.module_result = {
+            "passed": 0,
+            "failed": 0,
+            "duration_ms": 0,
+            "heap_free_before_bytes": self.module_heap_before_bytes,
+            "heap_free_after_bytes": nil,
+            "failures": [],
+        }
+
+        try
+            self._load_module()
+        except .. as error, message
+            self.module_result["failed"] = 1
+            self.module_result["error"] = str(error)
+            self.module_result["message"] = str(message)
+            self._finish_module()
+            return
         end
-        self._schedule_next()
+
+        if size(self.current_cases) == 0
+            self.module_result["failed"] = 1
+            self.module_result["error"] = "no_tests"
+            self.module_result["message"] = "No test functions discovered in " .. self.current_module
+            self._finish_module()
+            return
+        end
+
+        print(f"TESTING run={self.run_id} module={self.current_module} cases={size(self.current_cases)}")
+        self._schedule_case()
     end
 
-    def _schedule_next()
-        self.current_timer = tools.callbacks.Timer(self.delay_ms, /value data->self._run_next(), nil)
+    def _schedule_case()
+        self.current_timer = tools.callbacks.Timer(RUNNER_CASE_DELAY_MS, /value data->self._run_next_case(), nil)
         self.registry.add(self.current_timer, nil)
     end
 
-    def _sample_heap(case_name)
-        var free_bytes = tasmota.get_free_heap()
-        if free_bytes < self.heap_min_bytes
-            self.heap_min_bytes = free_bytes
-            self.heap_min_case = case_name
-        end
-        return free_bytes
-    end
+    def _run_next_case()
+        self.registry.remove(self.current_timer.id)
+        self.current_timer = nil
 
-    def _run_case(test_case)
-        var display_name = test_case["suite"] .. "." .. test_case["name"]
-        test_case["heap_free_before_bytes"] = self._sample_heap(display_name .. " before")
-        var test_passed = false
+        var test_case = self.current_cases[self.case_index]
+        var test_name = test_case["name"]
+        var heap_before = tasmota.get_free_heap()
+        var started_at = tasmota.millis()
+        var passed = false
+        var error_name = nil
+        var error_message = nil
         try
             test_case["function"]()
-            self.passed += 1
-            test_passed = true
+            passed = true
         except .. as error, message
-            self.failed += 1
-            self.failures.push({"name": display_name, "error": str(error), "message": str(message)})
+            error_name = str(error)
+            error_message = str(message)
         end
-        test_case["passed"] = test_passed
-        test_case["heap_free_after_bytes"] = self._sample_heap(display_name .. " after")
-        self.progress["completed"] += 1
-        self.progress["last_test"] = display_name
-        self.progress["last_test_passed"] = test_passed
-        self.progress["updated_at_ms"] = tasmota.millis()
-        return test_passed
-    end
-
-    def _run_next()
-        self.registry.remove(self.current_timer.id)
-        self.current_timer = nil
-        var test_case = self.test_cases[self.next_index]
-        self.next_index += 1
-        var suite_result = self.suites[test_case["suite"]]
-        var test_passed = self._run_case(test_case)
+        var duration_ms = tasmota.millis() - started_at
+        var heap_after = tasmota.get_free_heap()
+        if passed
+            self.module_result["passed"] += 1
+            print(f"PASS {self.current_module}.{test_name} duration={duration_ms}ms heap={heap_before}->{heap_after}B")
+        else
+            self.module_result["failed"] += 1
+            self.module_result["failures"].push({"name": test_name, "error": error_name, "message": error_message})
+            print(f"FAIL {self.current_module}.{test_name} {error_name}: {error_message} duration={duration_ms}ms heap={heap_before}->{heap_after}B")
+        end
         test_case["function"] = nil
-        if test_passed
-            suite_result["passed"] += 1
-            var display_name = test_case["suite"] .. "." .. test_case["name"]
-            print(f"PASS {display_name}")
+        self.case_index += 1
+
+        if self.case_index == size(self.current_cases)
+            self._finish_module()
         else
-            suite_result["failed"] += 1
-            var failure = self.failures[size(self.failures) - 1]
-            var failure_name = failure["name"]
-            var failure_error = failure["error"]
-            var failure_message = failure["message"]
-            print(f"FAIL {failure_name} {failure_error}: {failure_message}")
-        end
-        if self.next_index == size(self.test_cases)
-            self._finish()
-        else
-            self._schedule_next()
+            self._schedule_case()
         end
     end
 
-    def _clear_loaded_tests()
-        for suite_name: self.suite_order
-            var function_prefix = suite_name .. "_"
-            for name: introspect.members(nil)
-                if string.startswith(name, function_prefix) && type(global.member(name)) == "function"
-                    global.setmember(name, nil)
-                end
-            end
-            var suite = self.suite_modules[suite_name]
-            for name: introspect.members(suite)
-                if string.startswith(name, function_prefix)
-                    introspect.set(suite, name, nil)
-                end
+    def _clear_current_module()
+        var function_prefix = self.current_suite .. "_"
+        for name: introspect.members(nil)
+            if string.startswith(name, function_prefix) && type(global.member(name)) == "function"
+                global.setmember(name, nil)
             end
         end
-        self.suite_modules = {}
-    end
-
-    def _finish()
-        self.duration_ms = tasmota.millis() - self.started_at
-        self.heap_before_cleanup_bytes = self._sample_heap("before cleanup")
-        for suite_name: self.suite_order
-            var stats = self.suites[suite_name]
-            var suite_passed = stats["passed"]
-            var suite_total = stats["total"]
-            var suite_failed = stats["failed"]
-            print(f"{suite_name}: {suite_passed}/{suite_total} passed, {suite_failed} failed")
-        end
-        print(f"Tests complete: {self.passed} passed, {self.failed} failed in {self.duration_ms} ms")
-
-        self._clear_loaded_tests()
-        self.current_timer = tools.callbacks.Timer(1, /value data->self._finish_report(), nil)
-        self.registry.add(self.current_timer, nil)
-    end
-
-    def _finish_report()
-        self.registry.remove(self.current_timer.id)
-        self.current_timer = nil
-
-        var load_delta_bytes = self.heap_start_bytes - self.heap_before_load_bytes
-        self.result = {
-            "passed": self.passed,
-            "failed": self.failed,
-            "total": size(self.test_cases),
-            "duration_ms": self.duration_ms,
-            "modules": self.suite_order,
-            "suites": self.suites,
-            "cases": self.test_cases,
-            "failures": self.failures,
-            "memory": {
-                "source": "tasmota.get_free_heap",
-                "unit": "bytes",
-                "free_before_load_bytes": self.heap_before_load_bytes,
-                "free_at_start_bytes": self.heap_start_bytes,
-                "free_low_water_bytes": self.heap_min_bytes,
-                "low_water_case": self.heap_min_case,
-                "free_before_cleanup_bytes": self.heap_before_cleanup_bytes,
-                "free_at_end_bytes": nil,
-                "load_delta_bytes": load_delta_bytes,
-                "low_water_delta_bytes": self.heap_min_bytes - self.heap_start_bytes,
-                "end_delta_bytes": nil,
-                "low_water_percent_of_start": nil,
-                "end_percent_of_start": nil,
-            },
-        }
-
+        self.current_cases = []
         tasmota.gc()
-        self.heap_end_bytes = tasmota.get_free_heap()
-        var heap_min_percent_of_start = int(100.0 * real(self.heap_min_bytes) / real(self.heap_start_bytes))
-        var heap_end_percent_of_start = int(100.0 * real(self.heap_end_bytes) / real(self.heap_start_bytes))
-        self.result["memory"]["free_at_end_bytes"] = self.heap_end_bytes
-        self.result["memory"]["end_delta_bytes"] = self.heap_end_bytes - self.heap_start_bytes
-        self.result["memory"]["low_water_percent_of_start"] = heap_min_percent_of_start
-        self.result["memory"]["end_percent_of_start"] = heap_end_percent_of_start
-        print(f"ESP free heap: {self.heap_before_load_bytes} B before load; {self.heap_start_bytes} B at test start (load delta {load_delta_bytes} B); minimum {self.heap_min_bytes} B ({heap_min_percent_of_start}% of start) after {self.heap_min_case}; {self.heap_before_cleanup_bytes} B before cleanup; {self.heap_end_bytes} B after cleanup and GC ({heap_end_percent_of_start}% of start)")
-        self.progress["updated_at_ms"] = tasmota.millis()
-        self.progress["finished"] = true
-        self.finished = true
+    end
+
+    def _finish_module()
+        self.module_result["duration_ms"] = tasmota.millis() - self.module_started_at
+        self._clear_current_module()
+        self.module_result["heap_free_after_bytes"] = tasmota.get_free_heap()
+        self.results[self.current_module] = self.module_result
+
+        var next_remaining = []
+        var index = 1
+        while index < size(self.remaining)
+            next_remaining.push(self.remaining[index])
+            index += 1
+        end
+        self.remaining = next_remaining
+        self._write_snapshot()
+
+        print(f"MODULE {self.current_module}: {self.module_result[\"passed\"]} passed, {self.module_result[\"failed\"]} failed; remaining={size(self.remaining)}")
+        if size(self.remaining) == 0
+            self._print_report()
+        else
+            self._queue_next_module()
+        end
+    end
+
+    def _print_report()
+        var total_passed = 0
+        var total_failed = 0
+        for module_path: self.results.keys()
+            var module_result = self.results[module_path]
+            total_passed += module_result["passed"]
+            total_failed += module_result["failed"]
+            print(f"{module_path}: {module_result[\"passed\"]} passed, {module_result[\"failed\"]} failed")
+        end
+        print(f"Tests complete: {total_passed} passed, {total_failed} failed in {size(self.results)} modules")
+    end
+
+    def start()
+        if path.exists(self.log_path)
+            self.state = self._read_snapshot()
+            self.remaining = self.state["remaining"]
+            self.results = self.state["results"]
+            if size(self.remaining) == 0
+                self._print_report()
+                return
+            end
+            self._start_module()
+            return
+        end
+
+        self._initialize_state()
+        self._write_snapshot()
+        print(f"TESTING gathered {size(self.remaining)} modules for run={self.run_id}")
+        if size(self.remaining) == 0
+            self._print_report()
+        else
+            self._queue_next_module()
+        end
     end
 end
 
@@ -448,10 +460,4 @@ mod.assert_not_nil = assert_not_nil
 mod.assert_raises = assert_raises
 mod.parametrize = parameterize
 mod.with_stub = with_stub
-mod.run = def(prefix, delay_ms, focus_modules, base_dir)
-    var runner = Runner(prefix, delay_ms, focus_modules, base_dir)
-    runner._start()
-    return runner
-end
-
 return mod
