@@ -35,13 +35,13 @@ import tools
 var run_id = tools.testing.Runner.run("tools", ["tools_test_converter", "tools_test_testing"], nil)
 ```
 
-`Runner.run(prefix, modules, run_id)` matches files named `<prefix>_test_*.be`. `modules` is `nil` to select every match or a list of exact filename stems. Pass `nil` for `run_id` to generate a UUID; `Runner.run()` returns it.
+`Runner.run(prefix, modules, run_id)` matches files named `<prefix>_test_*.be`. `modules` is `nil` to select every match or a list of exact filename stems. Pass `nil` for `run_id` to generate an eight-character lowercase hexadecimal ID derived from a UUID; `Runner.run()` returns it.
 
 The runner gathers the selected flat filenames and writes the initial snapshot before starting any tests. It then runs one module per Berry VM and queues `BrRestart` itself between modules.
 
 ## Run state file
 
-Each run writes a single JSON file at `/testing_<prefix>_<run_id>.json`. It contains one complete state snapshot with the fields `run_id`, `prefix`, `remaining`, and `results`. For each update, the runner writes a temporary file and renames it over the snapshot, so a short write cannot truncate the previous checkpoint. The initial snapshot has all selected modules in `remaining` and an empty `results` map:
+Each run writes a single JSON file at `/testing_<prefix>_<run_id>.json`. It contains one complete state snapshot with the fields `run_id`, `prefix`, `remaining`, and `results`. For each update, the runner writes a temporary file, flushes it, then reads it back in bounded chunks to verify its size and content before renaming it over the snapshot; a short or corrupt write therefore cannot truncate the previous checkpoint. The initial snapshot has all selected modules in `remaining` and an empty `results` map:
 
 ```json
 {"run_id":"demo","prefix":"tools","remaining":["tools_test_alpha.be","tools_test_beta.be"],"results":{}}

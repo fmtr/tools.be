@@ -32,19 +32,22 @@ def tools_test_testing_startup_run_filename_uses_prefix_and_identifier()
     assert(testing.assert_equal(runner.log_path, "/testing_sample_run-17.json", "per-run file path"))
 end
 
+def tools_test_testing_startup_generated_run_id_is_crc_of_uuid()
+    var source_uuid = "11111111-2222-4333-8444-555555555555"
+    var actual = testing.Runner._uuid_crc_id(source_uuid)
+
+    assert(testing.assert_equal(actual, "999cf352", "run ID is derived from UUID CRC32"))
+end
+
 def tools_test_testing_startup_runner_class_method_creates_snapshot()
     import json
 
     var run_id = testing.Runner.run("sample", [], nil)
-    var id_parts = string.split(run_id, "-")
     var log_path = "/testing_sample_" .. run_id .. ".json"
-    assert(testing.assert_equal(size(run_id), 36, "generated run ID has UUID length"))
-    assert(testing.assert_equal(size(id_parts), 5, "generated run ID has UUID groups"))
-    assert(testing.assert_equal(size(id_parts[0]), 8, "first UUID group length"))
-    assert(testing.assert_equal(size(id_parts[1]), 4, "second UUID group length"))
-    assert(testing.assert_equal(size(id_parts[2]), 4, "third UUID group length"))
-    assert(testing.assert_equal(size(id_parts[3]), 4, "fourth UUID group length"))
-    assert(testing.assert_equal(size(id_parts[4]), 12, "fifth UUID group length"))
+    assert(testing.assert_equal(size(run_id), 8, "generated run ID has eight characters"))
+    for index: 0..7
+        assert(testing.assert_true(string.find("0123456789abcdef", run_id[index]) >= 0, "generated run ID uses lowercase hexadecimal"))
+    end
     var file = open(log_path, "r")
     var state = json.load(file.readline())
     file.close()

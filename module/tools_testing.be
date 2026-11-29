@@ -174,9 +174,15 @@ class Runner
         return "/testing_" .. prefix .. "_" .. run_id .. ".json"
     end
 
+    static def _uuid_crc_id(uuid_value)
+        import crc
+        var uuid_bytes = bytes().fromstring(uuid_value)
+        return string.format("%08x", crc.crc32(0, uuid_bytes))
+    end
+
     static def _new_run_id()
         import uuid
-        return uuid.uuid4()
+        return Runner._uuid_crc_id(uuid.uuid4())
     end
 
     static def run(prefix, modules, run_id)
@@ -245,24 +251,115 @@ class Runner
         return self.state
     end
 
-    def _write_snapshot()
-        self.state = self._snapshot()
-        var snapshot_json = json.dump(self.state) .. "\n"
-        var temp_path = self.log_path .. ".tmp"
-        var file = open(temp_path, "w")
+    def _write_snapshot_attempt(temp_path, snapshot_json, expected_size, expected_crc, attempt)
+        var stage = "open"
+        var written_bytes = 0
+        var file = nil
+        var memory = tasmota.memory()
+        print(f"TESTING snapshot attempt={attempt}/4 path={temp_path} bytes={expected_size} crc32={expected_crc} heap_free_bytes={tasmota.get_free_heap()} memory={memory}")
+
         try
+            file = open(temp_path, "w")
+            stage = "write"
             file.write(snapshot_json)
+            written_bytes = file.size()
+            stage = "flush"
             file.flush()
             file.close()
-        except .. as error, message
-            var written_bytes = file.size()
+            file = nil
+
+            stage = "verify_open"
+            file = open(temp_path, "r")
+            stage = "verify"
+            written_bytes = file.size()
+            assert(written_bytes == expected_size, "snapshot read-back size did not match payload")
+            var offset = 0
+            while offset < expected_size
+                var chunk_end = offset + 255
+                if chunk_end >= expected_size
+                    chunk_end = expected_size - 1
+                end
+                var actual_chunk = file.read(chunk_end - offset + 1)
+                assert(actual_chunk == snapshot_json[offset..chunk_end], "snapshot read-back content did not match payload")
+                offset = chunk_end + 1
+            end
             file.close()
-            var free_kb = tasmota.cmd("UfsFree").find("UfsFree")
-            path.remove(temp_path)
-            print(f"TESTING snapshot write failed bytes={size(snapshot_json)} written={written_bytes} free_kb={free_kb}: {error} {message}")
+            file = nil
+            return written_bytes
+        except .. as error, message
+            if file != nil
+                written_bytes = file.size()
+                file.close()
+                file = nil
+            end
+            memory = tasmota.memory()
+            print(f"TESTING snapshot attempt={attempt}/4 failed stage={stage} bytes={expected_size} written={written_bytes} crc32={expected_crc} heap_free_bytes={tasmota.get_free_heap()} memory={memory}: {error} {message}")
             raise error, message
         end
-        path.rename(temp_path, self.log_path)
+    end
+
+    static def _retry_snapshot_attempts(write_attempt)
+        var retry_delays = [2, 4, 8]
+        var attempt = 1
+        var last_error = nil
+        var last_message = nil
+
+        while attempt <= 4
+            try
+                write_attempt(attempt)
+                return attempt
+            except .. as error, message
+                last_error = error
+                last_message = message
+                print(f"TESTING snapshot retry attempt={attempt}/4 failed: {error} {message}")
+                if attempt <= size(retry_delays)
+                    print(f"TESTING snapshot retry attempt={attempt + 1}/4 delay_ms={retry_delays[attempt - 1]}")
+                    tasmota.delay(retry_delays[attempt - 1])
+                end
+                attempt += 1
+            end
+        end
+
+        raise last_error, last_message
+    end
+
+    def _write_snapshot()
+        import crc
+
+        self.state = self._snapshot()
+        var snapshot_json = json.dump(self.state) .. "\n"
+        var snapshot_bytes = bytes().fromstring(snapshot_json)
+        var expected_size = size(snapshot_json)
+        var expected_crc = string.format("%08x", crc.crc32(0, snapshot_bytes))
+        snapshot_bytes = nil
+        tasmota.gc()
+        var temp_path = self.log_path .. ".tmp"
+        var write_attempt = def(attempt)
+            return self._write_snapshot_attempt(temp_path, snapshot_json, expected_size, expected_crc, attempt)
+        end
+        var attempt_count = 0
+
+        try
+            attempt_count = Runner._retry_snapshot_attempts(write_attempt)
+        except .. as error, message
+            path.remove(temp_path)
+            var free_kb = tasmota.cmd("UfsFree").find("UfsFree")
+            print(f"TESTING snapshot write exhausted attempts=4 path={temp_path} bytes={expected_size} crc32={expected_crc} free_kb={free_kb}: {error} {message}")
+            var offset = 0
+            while offset < expected_size
+                var chunk_end = offset + 159
+                if chunk_end >= expected_size
+                    chunk_end = expected_size - 1
+                end
+                var payload_chunk = snapshot_json[offset..chunk_end]
+                print(f"TESTING snapshot payload offset={offset} text={payload_chunk}")
+                offset = chunk_end + 1
+            end
+            raise error, message
+        end
+
+        assert(path.rename(temp_path, self.log_path), "could not replace snapshot with verified temporary file")
+        print(f"TESTING snapshot committed path={self.log_path} bytes={expected_size} crc32={expected_crc} attempts={attempt_count}")
     end
 
     def _read_snapshot()

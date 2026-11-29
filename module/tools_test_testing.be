@@ -125,3 +125,38 @@ def tools_test_testing_replaces_checkpoint_snapshot()
     assert(testing.assert_equal(latest["results"]["sample_test_first.be"]["failures"][0]["message"], "expected rejection", "snapshot retains failure detail"))
     tasmota.cmd("UfsDelete testing_sample_checkpoint.json")
 end
+
+def tools_test_testing_snapshot_retries_until_attempt_succeeds()
+    import crc
+    import json
+
+    var runner = testing.Runner("sample", nil, "retry-case")
+    if path.exists(runner.log_path)
+        tasmota.cmd("UfsDelete testing_sample_retry-case.json")
+    end
+    runner.remaining = ["sample_test_next.be"]
+    runner.results = {}
+    var snapshot_json = json.dump(runner._snapshot()) .. "\n"
+    var expected_size = size(snapshot_json)
+    var expected_crc = string.format("%08x", crc.crc32(0, bytes().fromstring(snapshot_json)))
+    var temp_path = runner.log_path .. ".tmp"
+    var attempt_count = 0
+    var write_attempt = def(attempt)
+        attempt_count += 1
+        if attempt_count <= 2
+            raise "io_error", "synthetic transient failure"
+        end
+        return runner._write_snapshot_attempt(temp_path, snapshot_json, expected_size, expected_crc, attempt)
+    end
+
+    var successful_attempt = testing.Runner._retry_snapshot_attempts(write_attempt)
+
+    assert(testing.assert_equal(attempt_count, 3, "retry stops after the third attempt succeeds"))
+    assert(testing.assert_equal(successful_attempt, 3, "successful attempt number is returned"))
+    assert(testing.assert_true(path.rename(temp_path, runner.log_path), "successful retry commits the snapshot"))
+    assert(testing.assert_false(path.exists(temp_path), "temporary snapshot is renamed"))
+    var saved = runner._read_snapshot()
+    assert(testing.assert_equal(saved["run_id"], "retry-case", "committed snapshot preserves run ID"))
+    assert(testing.assert_equal(saved["remaining"][0], "sample_test_next.be", "committed snapshot contains expected state"))
+    tasmota.cmd("UfsDelete testing_sample_retry-case.json")
+end
