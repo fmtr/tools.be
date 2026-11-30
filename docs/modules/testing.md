@@ -30,7 +30,7 @@ After each intentional Berry VM restart, the runner reads the state file to cont
 ## Test utilities
 
 - `parametrize(base_name, cases, callback)` creates a global test function for each `{name, values}` row and calls `callback` with the row's values as positional arguments.
-- `Spy()` records calls. `member(name)` provides a method-like stub; `callback(name)` provides a plain callback stub. `stub(name, result)` sets the return value, `assert_called(name, expected_args, expected_count)` checks calls, and `reset()` clears recorded calls.
+- `Spy()` records calls. `member(name)` provides a method-like stub; `callback(name)` provides a plain callback stub. `count(name)` counts calls regardless of arguments, `stub(name, result)` sets the return value, `assert_called(name, expected_args, expected_count)` checks calls, and `reset()` clears recorded calls.
 - `with_stub(target, member_name, replacement, callback)` replaces an existing member for the callback's duration, restores it on success or error, and returns the callback result.
 - Assertions: `assert_true`, `assert_false`, `assert_equal`, `assert_near`, `assert_not_nil`, and `assert_raises`.
 

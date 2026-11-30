@@ -5,6 +5,9 @@ import global
 import math
 import json
 import tools
+import tools_logger
+
+var logger = tools_logger.logger
 
 class Spy
     var calls
@@ -54,6 +57,17 @@ class Spy
             index += 1
         end
         return true
+    end
+
+    def count(method_name)
+        #- Count invocations regardless of the argument values or order. -#
+        var total = 0
+        for entry: self.calls
+            if entry['name'] == method_name
+                total += 1
+            end
+        end
+        return total
     end
 
     def assert_called(method_name, expected_args, expected_count)
@@ -177,12 +191,17 @@ class Runner
     static def _uuid_crc_id(uuid_value)
         import crc
         var uuid_bytes = bytes().fromstring(uuid_value)
-        return string.format("%08x", crc.crc32(0, uuid_bytes))
+        return f'{crc.crc32(0, uuid_bytes):08x}'
     end
 
-    static def _new_run_id()
+    static def _new_run_id(prefix)
+        #- A fresh VM may repeat the UUID sequence. Never resume an unrelated run. -#
         import uuid
-        return Runner._uuid_crc_id(uuid.uuid4())
+        var id = Runner._uuid_crc_id(uuid.uuid4())
+        while path.exists(Runner._log_path(prefix, id))
+            id = Runner._uuid_crc_id(uuid.uuid4())
+        end
+        return id
     end
 
     static def run(prefix, modules, run_id)
@@ -194,7 +213,7 @@ class Runner
     def init(prefix, modules, run_id)
         self.prefix = prefix
         self.modules = modules
-        self.run_id = run_id == nil ? Runner._new_run_id() : run_id
+        self.run_id = run_id == nil ? Runner._new_run_id(prefix) : run_id
         self.log_path = Runner._log_path(prefix, self.run_id)
         self.state = nil
         self.remaining = []
@@ -256,7 +275,7 @@ class Runner
         var written_bytes = 0
         var file = nil
         var memory = tasmota.memory()
-        print(f"TESTING snapshot attempt={attempt}/4 path={temp_path} bytes={expected_size} crc32={expected_crc} heap_free_bytes={tasmota.get_free_heap()} memory={memory}")
+        logger.info(f"TESTING snapshot attempt={attempt}/4 path={temp_path} bytes={expected_size} crc32={expected_crc} heap_free_bytes={tasmota.get_free_heap()} memory={memory}")
 
         try
             file = open(temp_path, "w")
@@ -293,7 +312,7 @@ class Runner
                 file = nil
             end
             memory = tasmota.memory()
-            print(f"TESTING snapshot attempt={attempt}/4 failed stage={stage} bytes={expected_size} written={written_bytes} crc32={expected_crc} heap_free_bytes={tasmota.get_free_heap()} memory={memory}: {error} {message}")
+            logger.info(f"TESTING snapshot attempt={attempt}/4 failed stage={stage} bytes={expected_size} written={written_bytes} crc32={expected_crc} heap_free_bytes={tasmota.get_free_heap()} memory={memory}: {error} {message}")
             raise error, message
         end
     end
@@ -311,9 +330,9 @@ class Runner
             except .. as error, message
                 last_error = error
                 last_message = message
-                print(f"TESTING snapshot retry attempt={attempt}/4 failed: {error} {message}")
+                logger.info(f"TESTING snapshot retry attempt={attempt}/4 failed: {error} {message}")
                 if attempt <= size(retry_delays)
-                    print(f"TESTING snapshot retry attempt={attempt + 1}/4 delay_ms={retry_delays[attempt - 1]}")
+                    logger.info(f"TESTING snapshot retry attempt={attempt + 1}/4 delay_ms={retry_delays[attempt - 1]}")
                     tasmota.delay(retry_delays[attempt - 1])
                 end
                 attempt += 1
@@ -330,7 +349,7 @@ class Runner
         var snapshot_json = json.dump(self.state) .. "\n"
         var snapshot_bytes = bytes().fromstring(snapshot_json)
         var expected_size = size(snapshot_json)
-        var expected_crc = string.format("%08x", crc.crc32(0, snapshot_bytes))
+        var expected_crc = f'{crc.crc32(0, snapshot_bytes):08x}'
         snapshot_bytes = nil
         tasmota.gc()
         var temp_path = self.log_path .. ".tmp"
@@ -344,7 +363,7 @@ class Runner
         except .. as error, message
             path.remove(temp_path)
             var free_kb = tasmota.cmd("UfsFree").find("UfsFree")
-            print(f"TESTING snapshot write exhausted attempts=4 path={temp_path} bytes={expected_size} crc32={expected_crc} free_kb={free_kb}: {error} {message}")
+            logger.info(f"TESTING snapshot write exhausted attempts=4 path={temp_path} bytes={expected_size} crc32={expected_crc} free_kb={free_kb}: {error} {message}")
             var offset = 0
             while offset < expected_size
                 var chunk_end = offset + 159
@@ -352,14 +371,14 @@ class Runner
                     chunk_end = expected_size - 1
                 end
                 var payload_chunk = snapshot_json[offset..chunk_end]
-                print(f"TESTING snapshot payload offset={offset} text={payload_chunk}")
+                logger.info(f"TESTING snapshot payload offset={offset} text={payload_chunk}")
                 offset = chunk_end + 1
             end
             raise error, message
         end
 
         assert(path.rename(temp_path, self.log_path), "could not replace snapshot with verified temporary file")
-        print(f"TESTING snapshot committed path={self.log_path} bytes={expected_size} crc32={expected_crc} attempts={attempt_count}")
+        logger.info(f"TESTING snapshot committed path={self.log_path} bytes={expected_size} crc32={expected_crc} attempts={attempt_count}")
     end
 
     def _read_snapshot()
@@ -372,7 +391,7 @@ class Runner
 
     def _queue_next_module()
         var command = "Backlog BrRestart; Delay 2; tools test " .. self.run_id
-        print(f"TESTING queued run={self.run_id} remaining={size(self.remaining)}")
+        logger.info(f"TESTING queued run={self.run_id} remaining={size(self.remaining)}")
         tasmota.cmd(command)
     end
 
@@ -429,7 +448,7 @@ class Runner
             return
         end
 
-        print(f"TESTING run={self.run_id} module={self.current_module} cases={size(self.current_cases)}")
+        logger.info(f"TESTING run={self.run_id} module={self.current_module} cases={size(self.current_cases)}")
         self._schedule_case()
     end
 
@@ -460,11 +479,11 @@ class Runner
         var heap_after = tasmota.get_free_heap()
         if passed
             self.module_result["passed"] += 1
-            print(f"PASS {self.current_module}.{test_name} duration={duration_ms}ms heap={heap_before}->{heap_after}B")
+            logger.info(f"PASS {self.current_module}.{test_name} duration={duration_ms}ms heap={heap_before}->{heap_after}B")
         else
             self.module_result["failed"] += 1
             self.module_result["failures"].push({"name": test_name, "error": error_name, "message": error_message})
-            print(f"FAIL {self.current_module}.{test_name} {error_name}: {error_message} duration={duration_ms}ms heap={heap_before}->{heap_after}B")
+            logger.info(f"FAIL {self.current_module}.{test_name} {error_name}: {error_message} duration={duration_ms}ms heap={heap_before}->{heap_after}B")
         end
         test_case["function"] = nil
         self.case_index += 1
@@ -502,7 +521,7 @@ class Runner
         self.remaining = next_remaining
         self._write_snapshot()
 
-        print(f"MODULE {self.current_module}: {self.module_result[\"passed\"]} passed, {self.module_result[\"failed\"]} failed; remaining={size(self.remaining)}")
+        logger.info(f"MODULE {self.current_module}: {self.module_result[\"passed\"]} passed, {self.module_result[\"failed\"]} failed; remaining={size(self.remaining)}")
         if size(self.remaining) == 0
             self._print_report()
         else
@@ -517,9 +536,9 @@ class Runner
             var module_result = self.results[module_path]
             total_passed += module_result["passed"]
             total_failed += module_result["failed"]
-            print(f"{module_path}: {module_result[\"passed\"]} passed, {module_result[\"failed\"]} failed")
+            logger.info(f"{module_path}: {module_result[\"passed\"]} passed, {module_result[\"failed\"]} failed")
         end
-        print(f"Tests complete: {total_passed} passed, {total_failed} failed in {size(self.results)} modules")
+        logger.info(f"Tests complete: {total_passed} passed, {total_failed} failed in {size(self.results)} modules")
     end
 
     def start()
@@ -537,7 +556,7 @@ class Runner
 
         self._initialize_state()
         self._write_snapshot()
-        print(f"TESTING gathered {size(self.remaining)} modules for run={self.run_id}")
+        logger.info(f"TESTING gathered {size(self.remaining)} modules for run={self.run_id}")
         if size(self.remaining) == 0
             self._print_report()
         else

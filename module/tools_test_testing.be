@@ -93,7 +93,7 @@ def tools_test_testing_replaces_checkpoint_snapshot()
 
     var runner = testing.Runner("sample", nil, "checkpoint")
     if path.exists(runner.log_path)
-        tasmota.cmd("UfsDelete testing_sample_checkpoint.json")
+        path.remove(runner.log_path)
     end
 
     runner.remaining = ["sample_test_first.be", "sample_test_second.be"]
@@ -123,7 +123,7 @@ def tools_test_testing_replaces_checkpoint_snapshot()
     assert(testing.assert_equal(latest["remaining"][0], "sample_test_second.be", "snapshot holds the next module"))
     assert(testing.assert_equal(latest["results"]["sample_test_first.be"]["passed"], 2, "snapshot carries merged results"))
     assert(testing.assert_equal(latest["results"]["sample_test_first.be"]["failures"][0]["message"], "expected rejection", "snapshot retains failure detail"))
-    tasmota.cmd("UfsDelete testing_sample_checkpoint.json")
+    path.remove(runner.log_path)
 end
 
 def tools_test_testing_snapshot_retries_until_attempt_succeeds()
@@ -132,13 +132,13 @@ def tools_test_testing_snapshot_retries_until_attempt_succeeds()
 
     var runner = testing.Runner("sample", nil, "retry-case")
     if path.exists(runner.log_path)
-        tasmota.cmd("UfsDelete testing_sample_retry-case.json")
+        path.remove(runner.log_path)
     end
     runner.remaining = ["sample_test_next.be"]
     runner.results = {}
     var snapshot_json = json.dump(runner._snapshot()) .. "\n"
     var expected_size = size(snapshot_json)
-    var expected_crc = string.format("%08x", crc.crc32(0, bytes().fromstring(snapshot_json)))
+    var expected_crc = f'{crc.crc32(0, bytes().fromstring(snapshot_json)):08x}'
     var temp_path = runner.log_path .. ".tmp"
     var attempt_count = 0
     var write_attempt = def(attempt)
@@ -158,5 +158,5 @@ def tools_test_testing_snapshot_retries_until_attempt_succeeds()
     var saved = runner._read_snapshot()
     assert(testing.assert_equal(saved["run_id"], "retry-case", "committed snapshot preserves run ID"))
     assert(testing.assert_equal(saved["remaining"][0], "sample_test_next.be", "committed snapshot contains expected state"))
-    tasmota.cmd("UfsDelete testing_sample_retry-case.json")
+    path.remove(runner.log_path)
 end

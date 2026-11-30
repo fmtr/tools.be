@@ -4,7 +4,7 @@
 
 - `path`: the archive path including its leading slash and `.tapp` suffix, without the member separator `#`;
 - `module`: the archive basename;
-- `extras`: a list of optional extras between brackets, or `nil` when absent.
+- `extras`: a list of optional extras between brackets (`[]` for empty brackets), or `nil` when brackets are absent.
 
 For example, `/sample_driver[BLE,DISPLAY].tapp#` yields the archive path `/sample_driver[BLE,DISPLAY].tapp`, module name `sample_driver`, and extras `["BLE", "DISPLAY"]`.
 

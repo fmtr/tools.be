@@ -9,7 +9,7 @@ var mod = module("tools_logger")
 
 mod.logger=Logger(
     constants.NAME_SHORT,
-    config.Config.IS_DEVELOPMENT?Logger.DEBUG_MORE:Logger.DEBUG_MORE,
+    Logger.DEBUG_MORE,
     config.Config.IS_DEVELOPMENT
 )
 

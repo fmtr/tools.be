@@ -2,6 +2,8 @@
 
 The test runner and package self-tests are in `module/`. Test files are flat UFS files named `<prefix>_test_<module>.be`; test functions begin with that file's stem and an underscore.
 
+Loose-file development and the development channel reapply the configured nonzero `SerialLog` level at startup. Tasmota clears its serial log timeout when a level is set. The package does not turn on disabled logging. Use `SerialLog 2` on a development console to see info-level test results.
+
 ## Console command
 
 The package registers a raw Tasmota console command named `tools` during startup. Registration does not import the `tools` package; the `test` subcommand imports it when invoked.
@@ -18,7 +20,7 @@ Run selected modules by giving their exact flat filename stems (without `.be`) a
 tools test --modules tools_test_converter,tools_test_testing
 ```
 
-The command returns the run ID. Resume that run after a Berry VM restart with:
+The command returns the run ID. A new run skips IDs whose snapshot already exists; only an explicit ID resumes an old run. Resume that run after a Berry VM restart with:
 
 ```console
 tools test <run_id>

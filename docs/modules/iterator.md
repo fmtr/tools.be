@@ -12,7 +12,7 @@ These helpers provide small, explicit operations over Berry strings, lists, maps
 | `enumerate(iterable)` | Returns a list of `EnumeratedValue` objects, each with `.i` and `.value`. Indices start at zero. |
 | `get_list(list, index, default)` | Returns the item when `index` is in range, otherwise returns `default` (which defaults to `nil`). |
 
-`get_list` is intended for nonnegative indices. Its bounds check only checks the upper bound, so negative indices are passed through to Berry list indexing; use nonnegative indices when you need a predictable default for out-of-range access.
+`get_list` accepts Berry's negative indices (`-1` is the last item). Indices before the first item or past the last return the default.
 
 ```berry
 import tools

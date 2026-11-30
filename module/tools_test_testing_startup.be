@@ -55,5 +55,6 @@ def tools_test_testing_startup_runner_class_method_creates_snapshot()
     assert(testing.assert_true(run_id != nil, "runner generates an ID"))
     assert(testing.assert_equal(state["run_id"], run_id, "runner returns generated ID"))
     assert(testing.assert_equal(size(state["remaining"]), 0, "empty selection completes"))
-    tasmota.cmd("UfsDelete testing_sample_" .. run_id .. ".json")
+    import path
+    path.remove(log_path)
 end

@@ -1,45 +1,50 @@
+import string
+
+class Command
+    #- Tokens used by the console entry point and its resume command. -#
+    static var NAME = 'tools'
+    static var TEST = 'test'
+    static var MODULES = '--modules'
+end
+
 def tools_command(cmd, idx, payload, payload_json)
-    var args = string.split(payload, " ")
-    if size(args) == 1 && args[0] == "test"
-        import tools
-        var run_id = tools.testing.Runner.run("tools", nil, nil)
-        tasmota.resp_cmnd_str(run_id)
-    elif size(args) == 2 && args[0] == "test"
-        import tools
-        var run_id = tools.testing.Runner.run("tools", nil, args[1])
-        tasmota.resp_cmnd_str(run_id)
-    elif size(args) == 3 && args[0] == "test" && args[1] == "--modules"
-        import tools
-        var modules = string.split(args[2], ",")
-        var run_id = tools.testing.Runner.run("tools", modules, nil)
-        tasmota.resp_cmnd_str(run_id)
-    else
-        tasmota.resp_cmnd_str("Usage: tools test [run_id] | tools test --modules module1,module2")
+    #- Delay importing the runner until a valid test request arrives. -#
+    var args = string.split(payload, ' ')
+    var modules, run_id
+    if args[0] != Command.TEST || size(args) > 3
+        tasmota.resp_cmnd_str('Usage: tools test [run_id] | tools test --modules module1,module2')
+        return
     end
+    if size(args) == 3
+        if args[1] != Command.MODULES
+            tasmota.resp_cmnd_error()
+            return
+        end
+        modules = string.split(args[2], ',')
+    elif size(args) == 2
+        run_id = args[1]
+    end
+    import tools_testing
+    run_id = tools_testing.Runner.run(Command.NAME, modules, run_id)
+    tasmota.resp_cmnd_str(run_id)
 end
 
 def autoexec(metadata)
-    tasmota.add_cmd("tools", tools_command)
-    import tools_version
-
-    var IS_DEVELOPMENT=metadata['channel_id']=='development'
-
-    var message
-    if metadata['import']
-        message="Successfully imported tools version "+tools_version.VERSION+". You can now access it using the `tools` module, e.g. in `autoexec.be`, Berry Console, etc."
-    else
-        message="Successfully loaded TAPP and configured paths for tools version "+tools_version.VERSION+". To use it, you will need to `import tools`, e.g. in `autoexec.be`, Berry Console, etc."
+    #- Loose-file development keeps the configured serial level active past boot. -#
+    if !metadata['path'] || metadata['channel_id'] == 'development'
+        var level = tasmota.settings.seriallog_level
+        if level > 0
+            tasmota.cmd(f'SerialLog {level}')
+        end
     end
-
-    log(message)
-
-    if IS_DEVELOPMENT
-        print(message)
-    end
-
+    tasmota.add_cmd(Command.NAME, tools_command)
+    import tools_logger
+    var version = metadata['version']
+    tools_logger.logger.info(f'Loaded tools {version}; use `import tools` or `tools test`.')
 end
 
-var mod = module("tools_autoexec")
-mod.autoexec=autoexec
-mod.command=tools_command
+var mod = module('tools_autoexec')
+mod.Command = Command
+mod.autoexec = autoexec
+mod.command = tools_command
 return mod

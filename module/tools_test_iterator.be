@@ -7,6 +7,8 @@ testing.parametrize("tools_test_iterator_get_list", [
     {"name": "middle", "values": [["cedar", "maple", "birch"], 1, "maple"]},
     {"name": "last", "values": [["cedar", "maple", "birch"], 2, "birch"]},
     {"name": "past_end", "values": [["cedar", "maple", "birch"], 3, "absent"]},
+    {"name": "negative_last", "values": [["first", "last"], -1, "last"]},
+    {"name": "before_start", "values": [["first", "last"], -3, "absent"]},
     {"name": "empty", "values": [[], 0, "absent"]},
 ], def(items, index, expected)
     assert(testing.assert_equal(tools.iterator.get_list(items, index, "absent"), expected, "get_list result"))

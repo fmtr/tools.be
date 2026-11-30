@@ -29,7 +29,7 @@ registry.add(timer, nil)
 `Registry()` tracks registrations by ID:
 
 - `add(registration, nil)` stores an existing registration object. `add(trigger, callback)` wraps a trigger and callback in a `Rule`.
-- Adding a registration whose ID is already present disables the previous registration before replacing it.
+- `add` returns the stored registration. Re-adding the same object does not register twice; adding a different one under the same ID leaves only the replacement active. `enable()` and `disable()` are idempotent. A one-shot timer becomes disabled before its callback, so the callback can rearm it.
 - `get(id)` returns the registration; `disable(id)` disables it but keeps it in the registry; `remove(id)` disables it and removes it.
 - `disable_all()` and `remove_all()` apply the corresponding operation to every stored registration.
 

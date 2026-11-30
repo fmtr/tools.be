@@ -18,6 +18,6 @@ var logger = tools.logging.Logger("sensor", tools.logging.Logger.INFO, false)
 logger.info("Reading available")
 ```
 
-The implementation passes the selected severity to Tasmota's `log()` function. The stored `level` value is not currently used to filter methods by threshold, so setting it does not suppress higher-severity calls. `Logger.get_level_name(level)` returns the corresponding label from `LEVEL_NAMES` and expects a valid level index.
+The implementation passes the selected severity to Tasmota's `log()` function. `level` is a verbosity ceiling: `INFO` admits errors and information but suppresses debug messages at both sinks. `NONE` silences the logger. `Logger.get_level_name(level)` returns the corresponding label from `LEVEL_NAMES` and expects a valid level index.
 
 For the package-wide instance, see [`tools.logger`](logger.md).

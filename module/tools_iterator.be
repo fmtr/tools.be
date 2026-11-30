@@ -67,7 +67,9 @@ end
 
 def get_list(data,i,default)
     
-    return i<=size(data)-1?data[i]:default
+    #- Negative indices address items from the end, just as direct indexing does. -#
+    var length = size(data)
+    return i >= -length && i < length ? data[i] : default
 
 end
 

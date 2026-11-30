@@ -1,42 +1,36 @@
+import string
 import tools_network
 
+class Setting
+    static var TOPIC = 'Topic'
+    static var FULL_TOPIC = 'FullTopic'
+    static var TELE_PREFIX = 'Prefix3'
+end
+
 def get_topic()
-    var topic=tasmota.cmd('topic').find('Topic')
-    if !topic
-        raise "Couldn't get topic"
-    end
-
-    topic=string.replace(topic,'%06X',tools_network.get_mac_last_six())
-
-    return topic
+    var topic = tasmota.cmd(Setting.TOPIC)[Setting.TOPIC]
+    return string.replace(topic, '%06X', tools_network.get_mac_last_six())
 end
 
 def get_topic_lwt()
-
-    import string
-    var topic_mask=tasmota.cmd('FullTopic')['FullTopic']
-    var prefix=tasmota.cmd('prefix')['Prefix3']
-
-    var topic=topic_mask
-    topic=string.replace(topic,'%topic%',get_topic())
-    topic=string.replace(topic,'%prefix%',prefix)
-    while string.endswith(topic,'/')
-        topic=topic[0..(size(topic)-2)]
+    #- Respect the configured order of prefix and device topic in FullTopic. -#
+    var mask = tasmota.cmd(Setting.FULL_TOPIC)[Setting.FULL_TOPIC]
+    var prefix = tasmota.cmd(Setting.TELE_PREFIX)[Setting.TELE_PREFIX]
+    var topic = string.replace(string.replace(mask, '%topic%', get_topic()), '%prefix%', prefix)
+    while string.endswith(topic, '/')
+        topic = topic[0..-2]
     end
-
-    return string.format('%s/LWT',topic)
-
+    return f'{topic}/LWT'
 end
 
-def publish_json(topic,data,retain)
+def publish_json(topic, data, retain)
     import mqtt
-	import json    
-    return mqtt.publish(topic,json.dump(data),retain)
+    import json
+    return mqtt.publish(topic, json.dump(data), retain)
 end
 
-var mod = module("tools_mqtt")
-mod.get_topic=get_topic
-mod.get_topic_lwt=get_topic_lwt
-mod.publish_json=publish_json
-
+var mod = module('tools_mqtt')
+mod.get_topic = get_topic
+mod.get_topic_lwt = get_topic_lwt
+mod.publish_json = publish_json
 return mod

@@ -1,15 +1,11 @@
 # `tools.web`
 
-This module provides HTTP helpers built on Tasmota's `webclient` and `tasmota.urlfetch()` APIs.
+`resolve_path(url, file_path)` preserves an explicit destination. Otherwise it takes the URL's last path component, ignoring query and fragment. An origin with no path or a path ending in `/` selects `index.html`.
 
-## Functions and classes
+- `read_url(url, retries)` returns the body of HTTP 200 (including an empty string), or `false` on failure. Default: no retries.
+- `download_url(url, file_path, retries)` follows redirects and checks the stream write result and, when known, content length. It returns a boolean. It writes to the destination directly; a failed transfer may leave a partial file.
+- `resolve_redirects(url)` probes one hop without following it. It returns `Location` for 301, 302, 303, 307 or 308, or the original URL for 200. Other statuses or a missing Location raise `connection_error`.
 
-- `resolve_path(url, file_path)` returns an explicit `file_path` unchanged. If it is `nil`, it selects the URL's final path component; a URL ending in `/` maps to `index.html`.
-- `read_url(url, retries)` returns the response body for HTTP 200. For other status codes it logs an error and returns false. The current implementation makes one GET; `retries` is accepted but unused.
-- `download_url(url, file_path, retries)` uses `tasmota.urlfetch()` and returns true if the call completes without raising; it catches exceptions and retries recursively. `retries` defaults to 10 retries after the initial attempt (up to 11 attempts total) before returning false. The current wrapper ignores `urlfetch()`'s byte-count return, so a negative failure result that does not raise can be reported as true.
-- `resolve_redirects(url)` returns the Location for HTTP 301 or 302 and the original URL for HTTP 200. It raises if the firmware lacks `webclient.set_follow_redirects` or returns another status.
-- `Downloader(url, path, cb_success, cb_failure, tries)` performs an HTTP GET asynchronously and writes the response to a file. It calls the success callback on status 200 or failure callback when attempts are exhausted.
+`Downloader(url, path, cb_success, cb_failure, tries)` makes the first transfer synchronously, then schedules failed attempts on its own timer, two seconds apart. `close()` cancels a pending retry without invoking either callback. For both download APIs the default is ten retries **after** the first attempt; zero means exactly one attempt. Each attempt closes its client before reporting the result. Prefer `Downloader` when immediate repeated HTTP requests would block the device loop.
 
-`Downloader` schedules retries through a Tasmota timer with a shared timer ID, so do not run concurrent downloader instances. Pass `tries` explicitly; although the constructor stores 10 when it is omitted, the initial download call currently receives the original argument.
-
-`download_url()` only downloads a file; it does not activate a TAPP. See [Quick start](../quick-start.md) for the TAPP download-and-restart command.
+`HttpRequest` owns the lifetime of a single GET. Subclasses can override `new_client()` to supply another webclient-compatible transport. See also [update helpers](update.md).
