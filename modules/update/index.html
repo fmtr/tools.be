@@ -926,24 +926,6 @@
         
       
       
-        <label class="md-nav__link md-nav__link--active" for="__toc">
-          
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    tools.update
-  
-
-    
-  </span>
-  
-  
-
-          <span class="md-nav__icon md-icon"></span>
-        </label>
-      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -960,36 +942,6 @@
   
 
       </a>
-      
-        
-
-<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
-  
-  
-  
-    
-  
-  
-    <label class="md-nav__title" for="__toc">
-      <span class="md-nav__icon md-icon"></span>
-      Table of contents
-    </label>
-    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#functions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Functions
-      
-    </span>
-  </a>
-  
-</li>
-      
-    </ul>
-  
-</nav>
       
     </li>
   
@@ -1051,25 +1003,6 @@
     
   
   
-    <label class="md-nav__title" for="__toc">
-      <span class="md-nav__icon md-icon"></span>
-      Table of contents
-    </label>
-    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#functions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Functions
-      
-    </span>
-  </a>
-  
-</li>
-      
-    </ul>
-  
 </nav>
                   </div>
                 </div>
@@ -1089,19 +1022,15 @@
 
 
 <h1 id="toolsupdate"><code>tools.update</code></h1>
-<p>Update helpers download a TAPP and restart the entire Tasmota device after a successful download. They do not just restart the Berry VM.</p>
-<h2 id="functions">Functions</h2>
+<p><code>update_tapp(name, url, path)</code> downloads a TAPP and issues <code>Restart 1</code> <strong>only on success</strong>. This restarts the whole device, not just the Berry VM. A successful transfer does not validate the TAPP's contents.</p>
+<p><code>update_tapp_github_asset(url_or_version, org, repo, asset_filename, path)</code> defaults the destination to <code>/&lt;asset_filename&gt;</code>:</p>
 <ul>
-<li><code>update_tapp(name, url, path)</code> calls <code>tools.web.download_url()</code> for <code>url</code> and <code>path</code>; when that helper returns true it issues <code>Restart 1</code>, then returns true. It returns false without restarting when the helper returns false. Because <code>tools.web.download_url()</code> currently ignores <code>tasmota.urlfetch()</code>'s negative byte-count result, this path can treat a failed fetch as successful if it did not raise; verify the TAPP download result before relying on this helper.</li>
-<li><code>get_latest_release_tag_github(org, repo)</code> follows GitHub's latest-release redirect and returns the final URL component (the tag).</li>
-<li><code>get_latest_version_github(org, repo)</code> returns the tag after removing lowercase <code>v</code> characters.</li>
-<li><code>update_tapp_github_asset(url_or_version, org, repo, asset_filename, path)</code> downloads a direct HTTP URL when <code>url_or_version</code> starts with <code>http</code>. Otherwise it uses the provided version, or resolves the latest version when it is <code>nil</code>, and constructs the GitHub release-asset URL. For version-based downloads, the default destination is <code>/&lt;asset_filename&gt;</code>.</li>
+<li>Pass an HTTP(S) URL to download directly.</li>
+<li>Pass a version to fetch a release asset. <code>1.2</code> selects tag <code>v1.2</code>; an explicit <code>v</code> or <code>V</code> prefix is preserved.</li>
+<li>Pass <code>nil</code> to use the exact tag returned by the latest-release redirect, even if it has no <code>v</code> prefix.</li>
 </ul>
-<p>GitHub latest-release lookup depends on the running firmware's <code>webclient</code> redirect support. Check <code>tools.constants.WEB_CLIENT_SUPPORTS_REDIRECTS</code> on the target. Download success means the file was fetched; it does not validate that the TAPP will start successfully.</p>
-<div class="language-berry highlight"><pre><span></span><code><span class="kr">import</span><span class="w"> </span><span class="n">tools</span>
-<span class="kd">var</span><span class="w"> </span><span class="n">current_firmware_can_follow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tools</span><span class="p">.</span><span class="na">constants</span><span class="p">.</span><span class="na">WEB_CLIENT_SUPPORTS_REDIRECTS</span>
-</code></pre></div>
-<p>Use these functions only when an immediate device restart after a successful download is intended. For the download-and-restart installation flow from the TAPP link, see <a href="../../quick-start/">Quick start</a>.</p>
+<p><code>get_latest_release_tag_github(org, repo)</code> returns that tag unchanged. <code>get_latest_version_github(org, repo)</code> removes only a leading <code>v</code> or <code>V</code>, preserving prerelease text such as <code>-dev</code>.</p>
+<p>See <a href="../web/">web helpers</a> for transfer behavior and <a href="../../quick-start/">Quick start</a> for installation.</p>
 
 
 

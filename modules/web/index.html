@@ -952,24 +952,6 @@
         
       
       
-        <label class="md-nav__link md-nav__link--active" for="__toc">
-          
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    tools.web
-  
-
-    
-  </span>
-  
-  
-
-          <span class="md-nav__icon md-icon"></span>
-        </label>
-      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -986,36 +968,6 @@
   
 
       </a>
-      
-        
-
-<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
-  
-  
-  
-    
-  
-  
-    <label class="md-nav__title" for="__toc">
-      <span class="md-nav__icon md-icon"></span>
-      Table of contents
-    </label>
-    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#functions-and-classes" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Functions and classes
-      
-    </span>
-  </a>
-  
-</li>
-      
-    </ul>
-  
-</nav>
       
     </li>
   
@@ -1049,25 +1001,6 @@
     
   
   
-    <label class="md-nav__title" for="__toc">
-      <span class="md-nav__icon md-icon"></span>
-      Table of contents
-    </label>
-    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#functions-and-classes" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Functions and classes
-      
-    </span>
-  </a>
-  
-</li>
-      
-    </ul>
-  
 </nav>
                   </div>
                 </div>
@@ -1087,17 +1020,14 @@
 
 
 <h1 id="toolsweb"><code>tools.web</code></h1>
-<p>This module provides HTTP helpers built on Tasmota's <code>webclient</code> and <code>tasmota.urlfetch()</code> APIs.</p>
-<h2 id="functions-and-classes">Functions and classes</h2>
+<p><code>resolve_path(url, file_path)</code> preserves an explicit destination. Otherwise it takes the URL's last path component, ignoring query and fragment. An origin with no path or a path ending in <code>/</code> selects <code>index.html</code>.</p>
 <ul>
-<li><code>resolve_path(url, file_path)</code> returns an explicit <code>file_path</code> unchanged. If it is <code>nil</code>, it selects the URL's final path component; a URL ending in <code>/</code> maps to <code>index.html</code>.</li>
-<li><code>read_url(url, retries)</code> returns the response body for HTTP 200. For other status codes it logs an error and returns false. The current implementation makes one GET; <code>retries</code> is accepted but unused.</li>
-<li><code>download_url(url, file_path, retries)</code> uses <code>tasmota.urlfetch()</code> and returns true if the call completes without raising; it catches exceptions and retries recursively. <code>retries</code> defaults to 10 retries after the initial attempt (up to 11 attempts total) before returning false. The current wrapper ignores <code>urlfetch()</code>'s byte-count return, so a negative failure result that does not raise can be reported as true.</li>
-<li><code>resolve_redirects(url)</code> returns the Location for HTTP 301 or 302 and the original URL for HTTP 200. It raises if the firmware lacks <code>webclient.set_follow_redirects</code> or returns another status.</li>
-<li><code>Downloader(url, path, cb_success, cb_failure, tries)</code> performs an HTTP GET asynchronously and writes the response to a file. It calls the success callback on status 200 or failure callback when attempts are exhausted.</li>
+<li><code>read_url(url, retries)</code> returns the body of HTTP 200 (including an empty string), or <code>false</code> on failure. Default: no retries.</li>
+<li><code>download_url(url, file_path, retries)</code> follows redirects and checks the stream write result and, when known, content length. It returns a boolean. It writes to the destination directly; a failed transfer may leave a partial file.</li>
+<li><code>resolve_redirects(url)</code> probes one hop without following it. It returns <code>Location</code> for 301, 302, 303, 307 or 308, or the original URL for 200. Other statuses or a missing Location raise <code>connection_error</code>.</li>
 </ul>
-<p><code>Downloader</code> schedules retries through a Tasmota timer with a shared timer ID, so do not run concurrent downloader instances. Pass <code>tries</code> explicitly; although the constructor stores 10 when it is omitted, the initial download call currently receives the original argument.</p>
-<p><code>download_url()</code> only downloads a file; it does not activate a TAPP. See <a href="../../quick-start/">Quick start</a> for the TAPP download-and-restart command.</p>
+<p><code>Downloader(url, path, cb_success, cb_failure, tries)</code> makes the first transfer synchronously, then schedules failed attempts on its own timer, two seconds apart. <code>close()</code> cancels a pending retry without invoking either callback. For both download APIs the default is ten retries <strong>after</strong> the first attempt; zero means exactly one attempt. Each attempt closes its client before reporting the result. Prefer <code>Downloader</code> when immediate repeated HTTP requests would block the device loop.</p>
+<p><code>HttpRequest</code> owns the lifetime of a single GET. Subclasses can override <code>new_client()</code> to supply another webclient-compatible transport. See also <a href="../update/">update helpers</a>.</p>
 
 
 

@@ -1022,39 +1022,32 @@
 
 
 <h1 id="toolsplatform"><code>tools.platform</code></h1>
-<p>These helpers read basic properties from Tasmota console-command responses:</p>
 <table>
 <thead>
 <tr>
 <th>Function</th>
-<th>Result</th>
+<th>Live reading</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>get_device_name()</code></td>
-<td><code>DeviceName</code> from the <code>DeviceName</code> command.</td>
+<td>Configured <code>DeviceName</code> (not the network hostname).</td>
 </tr>
 <tr>
 <td><code>get_uptime_sec()</code></td>
-<td><code>UptimeSec</code> from <code>Status 11</code>.</td>
+<td>Elapsed seconds from <code>Status 11</code>; unlike <code>millis()</code>, this does not wrap after 49 days.</td>
 </tr>
 <tr>
 <td><code>get_current_version_tasmota()</code></td>
-<td>Firmware version from <code>Status 2</code>. If the version includes the recognized <code>(tasmota32)</code> or <code>(tasmota)</code> suffix, the suffix is removed.</td>
+<td>Numeric firmware version decoded from <code>tasmota.version()</code>, without the build name. A nonzero fourth component is retained.</td>
 </tr>
 <tr>
 <td><code>get_memory_kb()</code></td>
-<td><code>Heap</code> from <code>Status 4</code>, in the units reported by Tasmota (the helper name describes it as KB).</td>
+<td>Native <code>tasmota.memory('heap_free')</code>, in KiB.</td>
 </tr>
 </tbody>
 </table>
-<p>The first three lookup helpers raise when their expected status field is absent, except the version lookup returns the firmware string or <code>Unknown</code> as provided by the command. The memory helper returns the status field as-is and uses <code>Unknown</code> when that field is missing.</p>
-<div class="language-berry highlight"><pre><span></span><code><span class="kr">import</span><span class="w"> </span><span class="n">tools</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">tools</span><span class="p">.</span><span class="na">platform</span><span class="p">.</span><span class="nf">get_device_name</span><span class="p">())</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">tools</span><span class="p">.</span><span class="na">platform</span><span class="p">.</span><span class="nf">get_uptime_sec</span><span class="p">())</span>
-</code></pre></div>
-<p>These are live device readings, not cached package constants.</p>
 
 
 

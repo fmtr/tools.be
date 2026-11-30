@@ -1022,17 +1022,8 @@
 
 
 <h1 id="toolsnetwork"><code>tools.network</code></h1>
-<p>These functions query Tasmota's <code>Status 5</code> response for the device's Wi-Fi and Ethernet MAC addresses:</p>
-<ul>
-<li><code>get_mac()</code> prefers the Wi-Fi MAC when it is present and nonzero; otherwise it returns the Ethernet MAC. It raises if neither interface has a usable address.</li>
-<li><code>get_mac_short()</code> returns the selected MAC in lowercase hexadecimal without colon separators.</li>
-<li><code>get_mac_last_six()</code> returns the last three octets as lowercase hexadecimal without separators. This is used to expand Tasmota's <code>%06X</code> topic pattern.</li>
-</ul>
-<div class="language-berry highlight"><pre><span></span><code><span class="kr">import</span><span class="w"> </span><span class="n">tools</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">tools</span><span class="p">.</span><span class="na">network</span><span class="p">.</span><span class="nf">get_mac</span><span class="p">())</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">tools</span><span class="p">.</span><span class="na">network</span><span class="p">.</span><span class="nf">get_mac_last_six</span><span class="p">())</span>
-</code></pre></div>
-<p>These helpers reflect the device's current status response; they do not accept a MAC address as an argument.</p>
+<p><code>get_mac()</code> reads <code>tasmota.wifi('mac')</code> and falls back to <code>tasmota.eth('mac')</code> if the Wi-Fi address is absent or all zeroes. It raises if neither interface supplies an address. No <code>Status</code> command or broker connection is needed.</p>
+<p><code>get_mac_short()</code> returns all twelve hex digits in lowercase without separators. <code>get_mac_last_six()</code> returns the final six digits in uppercase, suitable for a <code>%06X</code> MQTT topic.</p>
 
 
 

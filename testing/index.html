@@ -1176,6 +1176,7 @@
 
 <h1 id="testing">Testing</h1>
 <p>The test runner and package self-tests are in <code>module/</code>. Test files are flat UFS files named <code>&lt;prefix&gt;_test_&lt;module&gt;.be</code>; test functions begin with that file's stem and an underscore.</p>
+<p>Loose-file development and the development channel reapply the configured nonzero <code>SerialLog</code> level at startup. Tasmota clears its serial log timeout when a level is set. The package does not turn on disabled logging. Use <code>SerialLog 2</code> on a development console to see info-level test results.</p>
 <h2 id="console-command">Console command</h2>
 <p>The package registers a raw Tasmota console command named <code>tools</code> during startup. Registration does not import the <code>tools</code> package; the <code>test</code> subcommand imports it when invoked.</p>
 <p>Start the full suite:</p>
@@ -1184,7 +1185,7 @@
 <p>Run selected modules by giving their exact flat filename stems (without <code>.be</code>) as a comma-separated list:</p>
 <div class="language-console highlight"><pre><span></span><code><span class="go">tools test --modules tools_test_converter,tools_test_testing</span>
 </code></pre></div>
-<p>The command returns the run ID. Resume that run after a Berry VM restart with:</p>
+<p>The command returns the run ID. A new run skips IDs whose snapshot already exists; only an explicit ID resumes an old run. Resume that run after a Berry VM restart with:</p>
 <div class="language-console highlight"><pre><span></span><code><span class="go">tools test &lt;run_id&gt;</span>
 </code></pre></div>
 <p>The runner uses this same command to continue between modules. The chosen module list is stored in the run snapshot, so resume does not need it again.</p>

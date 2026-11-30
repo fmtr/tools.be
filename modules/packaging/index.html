@@ -1026,7 +1026,7 @@
 <ul>
 <li><code>path</code>: the archive path including its leading slash and <code>.tapp</code> suffix, without the member separator <code>#</code>;</li>
 <li><code>module</code>: the archive basename;</li>
-<li><code>extras</code>: a list of optional extras between brackets, or <code>nil</code> when absent.</li>
+<li><code>extras</code>: a list of optional extras between brackets (<code>[]</code> for empty brackets), or <code>nil</code> when brackets are absent.</li>
 </ul>
 <p>For example, <code>/sample_driver[BLE,DISPLAY].tapp#</code> yields the archive path <code>/sample_driver[BLE,DISPLAY].tapp</code>, module name <code>sample_driver</code>, and extras <code>["BLE", "DISPLAY"]</code>.</p>
 <p>The parser accepts the naming pattern implemented in the package, including letters, digits, underscore, comma, period, and hyphen in archive names. A path that does not match the <code>.tapp#</code> form returns a map whose fields are <code>nil</code>; it does not inspect the archive contents or validate the extras names against a firmware build.</p>

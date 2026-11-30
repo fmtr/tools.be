@@ -1061,7 +1061,7 @@
 </tr>
 </tbody>
 </table>
-<p><code>get_list</code> is intended for nonnegative indices. Its bounds check only checks the upper bound, so negative indices are passed through to Berry list indexing; use nonnegative indices when you need a predictable default for out-of-range access.</p>
+<p><code>get_list</code> accepts Berry's negative indices (<code>-1</code> is the last item). Indices before the first item or past the last return the default.</p>
 <div class="language-berry highlight"><pre><span></span><code><span class="kr">import</span><span class="w"> </span><span class="n">tools</span>
 <span class="kd">var</span><span class="w"> </span><span class="n">entries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tools</span><span class="p">.</span><span class="na">iterator</span><span class="p">.</span><span class="nf">enumerate</span><span class="p">([</span><span class="s2">"cedar"</span><span class="p">,</span><span class="w"> </span><span class="s2">"maple"</span><span class="p">])</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">entries</span><span class="p">[</span><span class="mi">1</span><span class="p">].</span><span class="na">i</span><span class="p">)</span>

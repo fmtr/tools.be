@@ -1157,7 +1157,7 @@
 <p><code>Registry()</code> tracks registrations by ID:</p>
 <ul>
 <li><code>add(registration, nil)</code> stores an existing registration object. <code>add(trigger, callback)</code> wraps a trigger and callback in a <code>Rule</code>.</li>
-<li>Adding a registration whose ID is already present disables the previous registration before replacing it.</li>
+<li><code>add</code> returns the stored registration. Re-adding the same object does not register twice; adding a different one under the same ID leaves only the replacement active. <code>enable()</code> and <code>disable()</code> are idempotent. A one-shot timer becomes disabled before its callback, so the callback can rearm it.</li>
 <li><code>get(id)</code> returns the registration; <code>disable(id)</code> disables it but keeps it in the registry; <code>remove(id)</code> disables it and removes it.</li>
 <li><code>disable_all()</code> and <code>remove_all()</code> apply the corresponding operation to every stored registration.</li>
 </ul>

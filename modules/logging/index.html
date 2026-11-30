@@ -1058,7 +1058,7 @@
 <span class="kd">var</span><span class="w"> </span><span class="n">logger</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tools</span><span class="p">.</span><span class="na">logging</span><span class="p">.</span><span class="nf">Logger</span><span class="p">(</span><span class="s2">"sensor"</span><span class="p">,</span><span class="w"> </span><span class="n">tools</span><span class="p">.</span><span class="na">logging</span><span class="p">.</span><span class="na">Logger</span><span class="p">.</span><span class="na">INFO</span><span class="p">,</span><span class="w"> </span><span class="kc">false</span><span class="p">)</span>
 <span class="n">logger</span><span class="p">.</span><span class="nf">info</span><span class="p">(</span><span class="s2">"Reading available"</span><span class="p">)</span>
 </code></pre></div>
-<p>The implementation passes the selected severity to Tasmota's <code>log()</code> function. The stored <code>level</code> value is not currently used to filter methods by threshold, so setting it does not suppress higher-severity calls. <code>Logger.get_level_name(level)</code> returns the corresponding label from <code>LEVEL_NAMES</code> and expects a valid level index.</p>
+<p>The implementation passes the selected severity to Tasmota's <code>log()</code> function. <code>level</code> is a verbosity ceiling: <code>INFO</code> admits errors and information but suppresses debug messages at both sinks. <code>NONE</code> silences the logger. <code>Logger.get_level_name(level)</code> returns the corresponding label from <code>LEVEL_NAMES</code> and expects a valid level index.</p>
 <p>For the package-wide instance, see <a href="../logger/"><code>tools.logger</code></a>.</p>
 
 

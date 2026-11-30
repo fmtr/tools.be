@@ -1151,7 +1151,7 @@
 <h2 id="test-utilities">Test utilities</h2>
 <ul>
 <li><code>parametrize(base_name, cases, callback)</code> creates a global test function for each <code>{name, values}</code> row and calls <code>callback</code> with the row's values as positional arguments.</li>
-<li><code>Spy()</code> records calls. <code>member(name)</code> provides a method-like stub; <code>callback(name)</code> provides a plain callback stub. <code>stub(name, result)</code> sets the return value, <code>assert_called(name, expected_args, expected_count)</code> checks calls, and <code>reset()</code> clears recorded calls.</li>
+<li><code>Spy()</code> records calls. <code>member(name)</code> provides a method-like stub; <code>callback(name)</code> provides a plain callback stub. <code>count(name)</code> counts calls regardless of arguments, <code>stub(name, result)</code> sets the return value, <code>assert_called(name, expected_args, expected_count)</code> checks calls, and <code>reset()</code> clears recorded calls.</li>
 <li><code>with_stub(target, member_name, replacement, callback)</code> replaces an existing member for the callback's duration, restores it on success or error, and returns the callback result.</li>
 <li>Assertions: <code>assert_true</code>, <code>assert_false</code>, <code>assert_equal</code>, <code>assert_near</code>, <code>assert_not_nil</code>, and <code>assert_raises</code>.</li>
 </ul>
